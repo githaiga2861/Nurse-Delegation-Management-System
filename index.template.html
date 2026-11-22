@@ -636,6 +636,56 @@ textarea.form-input{resize:vertical;min-height:80px}
   .sidebar .nav-item{ font-size:8px; padding:4px 2px; }
   .sidebar .nav-item svg{ width:18px;height:18px; }
 }
+
+/* ══ GLASS UI (v2) – same Golden Years colours, frosted-glass surfaces ══ */
+#app{position:relative;isolation:isolate;background:var(--bg)}
+#app::before{content:"";position:fixed;inset:-10%;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(38% 42% at 12% 8%, rgba(217,164,65,.16), transparent 70%),
+    radial-gradient(34% 40% at 88% 14%, rgba(139,110,245,.12), transparent 70%),
+    radial-gradient(40% 45% at 70% 92%, rgba(59,127,245,.10), transparent 70%),
+    radial-gradient(30% 35% at 20% 85%, rgba(45,186,122,.07), transparent 70%);
+  filter:blur(20px);animation:gyDrift 26s ease-in-out infinite alternate}
+@keyframes gyDrift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-2%,2%,0) scale(1.06)}}
+@media (prefers-reduced-motion:reduce){#app::before{animation:none}}
+.sidebar{background:rgba(13,17,23,.62);backdrop-filter:blur(22px) saturate(140%);-webkit-backdrop-filter:blur(22px) saturate(140%);border-right:1px solid rgba(255,255,255,.07)}
+.sidebar-logo{border-bottom:1px solid rgba(255,255,255,.06)}
+.nav-item{position:relative;border-radius:10px;transition:background .2s,color .2s,transform .2s}
+.nav-item:hover{background:rgba(255,255,255,.05);transform:translateX(2px)}
+.nav-item.active{background:linear-gradient(90deg,rgba(217,164,65,.20),rgba(217,164,65,.05));color:var(--gold-light);box-shadow:inset 0 0 0 1px rgba(217,164,65,.18)}
+.nav-item.active::before{content:"";position:absolute;left:-12px;top:20%;bottom:20%;width:3px;border-radius:0 3px 3px 0;background:linear-gradient(180deg,var(--gold-light),var(--gold-deep));box-shadow:0 0 12px rgba(217,164,65,.6)}
+.topbar{background:rgba(8,10,15,.55);backdrop-filter:blur(20px) saturate(140%);-webkit-backdrop-filter:blur(20px) saturate(140%);border-bottom:1px solid rgba(255,255,255,.06)}
+.card,.stat-card{background:linear-gradient(145deg,rgba(255,255,255,.065),rgba(255,255,255,.018));backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);
+  border:1px solid rgba(255,255,255,.08);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.30),inset 0 1px 0 rgba(255,255,255,.06)}
+.card{transition:border-color .25s,box-shadow .25s}
+.card:hover{border-color:rgba(255,255,255,.13)}
+.card-header{border-bottom:1px solid rgba(255,255,255,.06)}
+.stat-card{position:relative;overflow:hidden;transition:transform .28s cubic-bezier(.2,.8,.2,1),box-shadow .28s,border-color .28s}
+.stat-card::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:radial-gradient(120% 80% at 100% 0%,rgba(217,164,65,.10),transparent 55%);opacity:.7;transition:opacity .28s}
+.stat-card:hover{transform:translateY(-5px);border-color:rgba(217,164,65,.35);box-shadow:0 18px 40px rgba(0,0,0,.40),0 0 0 1px rgba(217,164,65,.12),0 8px 30px rgba(217,164,65,.12)}
+.stat-card:hover::after{opacity:1}
+.stat-card .stat-icon{width:40px;height:40px;border-radius:12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.stat-card .stat-val{font-size:2rem;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+table tr:hover td{background:rgba(255,255,255,.035)}
+.btn-ghost{background:rgba(255,255,255,.03);border-color:rgba(255,255,255,.10)}
+.btn-ghost:hover{background:rgba(255,255,255,.07)}
+@keyframes gyRise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.page-content>*{animation:gyRise .55s cubic-bezier(.2,.8,.2,1) both}
+.page-content>*:nth-child(2){animation-delay:.06s}.page-content>*:nth-child(3){animation-delay:.12s}
+.page-content>*:nth-child(4){animation-delay:.18s}.page-content>*:nth-child(5){animation-delay:.24s}
+#dashStatGrid>.stat-card{animation:gyRise .6s cubic-bezier(.2,.8,.2,1) both}
+#dashStatGrid>.stat-card:nth-child(2){animation-delay:.05s}#dashStatGrid>.stat-card:nth-child(3){animation-delay:.10s}
+#dashStatGrid>.stat-card:nth-child(4){animation-delay:.15s}#dashStatGrid>.stat-card:nth-child(5){animation-delay:.20s}
+#dashStatGrid>.stat-card:nth-child(6){animation-delay:.25s}
+/* Dashboard welcome card */
+.gy-hero{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;padding:28px 32px;margin-bottom:28px}
+.gy-hero::before{content:"";position:absolute;right:-60px;top:-80px;width:280px;height:280px;border-radius:50%;background:radial-gradient(circle,rgba(217,164,65,.28),transparent 65%);pointer-events:none}
+.gy-hero h3{font-size:1.9rem;letter-spacing:-.02em;margin-bottom:4px}
+.gy-hero .gy-name{background:linear-gradient(135deg,#f0c46a 0%,#d9a441 50%,#a67420 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.gy-clock{position:relative;text-align:right;padding:14px 20px;border-radius:14px;background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.07);min-width:180px}
+.gy-clock .t{font-size:1.9rem;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1.1}
+.gy-clock .z{font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.1em}
+@media(max-width:768px){.gy-hero{padding:20px;flex-direction:column;align-items:stretch;gap:14px}.gy-hero h3{font-size:1.4rem}.gy-clock{text-align:left;min-width:0;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.gy-clock .t{font-size:1.4rem}}
 </style><!--
   ══════════════════════════════════════════════════════════════════
   ENVIRONMENT CONFIGURATION
@@ -2881,11 +2931,31 @@ function _paintGreeting(){
     const g=h<12?'Good Morning':h<17?'Good Afternoon':h<21?'Good Evening':'Good Night';
     let first=((window.currentProfile?.full_name||currentProfile?.full_name||'').trim().split(/\s+/)[0]||'').replace(/,$/,'');
     if(!first||/^rn$/i.test(first)) first='Rose';
-    el.textContent=g+', '+first;
+    const icon=h<12?' ☀️':h<17?' 🌤️':h<21?' 🌇':' 🌙';
+    el.innerHTML=g+', <span class="gy-name">'+String(first).replace(/[<>&"]/g,'')+'</span>'+icon;
     const tz=new Date().toLocaleTimeString('en-US',{timeZone:WA_TZ,timeZoneName:'short'}).split(' ').pop();
     const sub=document.getElementById('dashGreetingSub');
     if(sub) sub.textContent=new Date().toLocaleDateString('en-US',{timeZone:WA_TZ,weekday:'long',month:'long',day:'numeric',year:'numeric'})+' · '+tz;
+    const ck=document.getElementById('dashClock');
+    if(ck) ck.textContent=new Date().toLocaleTimeString('en-US',{timeZone:WA_TZ,hour:'numeric',minute:'2-digit'});
+    const cz=document.getElementById('dashClockTz'); if(cz) cz.textContent=tz+' · Pacific';
+    if(!window._gyClockTimer) window._gyClockTimer=setInterval(()=>{ if(document.getElementById('dashGreeting')) _paintGreeting(); },20000);
   }catch(e){}
+}
+// Count-up animation for dashboard numbers (runs from the shown value to the new one)
+function animateCount(el, target){
+  try{
+    target=Number(target); if(!el||!isFinite(target)) return;
+    const from=Number(String(el.dataset.gyVal??'0').replace(/[^0-9.-]/g,''))||0;
+    if(el._gyRaf) cancelAnimationFrame(el._gyRaf);
+    el.dataset.gyVal=String(target);
+    if(from===target || matchMedia('(prefers-reduced-motion: reduce)').matches){ el.textContent=target.toLocaleString(); return; }
+    const dur=Math.min(1800, 700+Math.abs(target-from)*12), t0=performance.now();
+    const step=now=>{ const p=Math.min(1,(now-t0)/dur), e=1-Math.pow(1-p,3);
+      el.textContent=Math.round(from+(target-from)*e).toLocaleString();
+      if(p<1) el._gyRaf=requestAnimationFrame(step); else el._gyRaf=null; };
+    el._gyRaf=requestAnimationFrame(step);
+  }catch(e){ el.textContent=target; }
 }
 
 function initSupa(){
@@ -5797,11 +5867,14 @@ pageRenderers.dashboard = () => {
   </div>
 </div>
 <div class="page-content">
-  <div style="margin-bottom:28px">
-    <h3 style="margin-bottom:6px;font-size:1.6rem" id="dashGreeting">Good morning</h3>
-    <img src="" onerror="window._paintGreeting&&_paintGreeting()">
-      <div id="dashGreetingSub" style="font-size:13px;color:var(--text3);margin-top:4px"></div>
-    <p style="font-size:14px;margin-top:4px">Golden Years Home Health Supported Living LLC — your delegation workflow overview, all cases, visits, and compliance items in one place.</p>
+  <div class="card gy-hero">
+    <div style="position:relative;min-width:0;flex:1">
+      <h3 id="dashGreeting">Good morning</h3>
+      <img src="" alt="" style="display:none" onerror="window._paintGreeting&&_paintGreeting()">
+      <div id="dashGreetingSub" style="font-size:13px;color:var(--text3)"></div>
+      <p style="font-size:14px;margin-top:8px;max-width:620px">Golden Years Home Health Supported Living LLC — your delegation workflow overview, all cases, visits, and compliance items in one place.</p>
+    </div>
+    <div class="gy-clock"><div class="z">Washington time</div><div class="t" id="dashClock">--:--</div><div class="z" id="dashClockTz"></div></div>
   </div>
 
   <!-- STAT CARDS -->
@@ -7082,7 +7155,7 @@ function updateAlertsBadge(){
 function refreshDashboard(){
   // Only run when the dashboard DOM is actually rendered
   if(!document.getElementById('dash-active-cases')) return;
-  const s=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
+  const s=(id,v)=>{const el=document.getElementById(id);if(!el)return; if(!/-sub$/.test(id) && /^\d+$/.test(String(v))) animateCount(el, Number(v)); else el.textContent=v;};
   const today=new Date();
   const in90=new Date();in90.setDate(today.getDate()+90);
 
