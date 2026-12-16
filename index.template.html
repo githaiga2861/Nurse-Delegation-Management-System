@@ -8665,14 +8665,20 @@ async function _fillPrevReturnDate(clientId, newId, newVisit){
   const auto=!String(fd.returnDate||'').trim()||fd.returnDateAuto===true;
   if(!auto||String(fd.returnDate||'')===newVisit.slice(0,10)) return;
   const before=fd.returnDate||'';
-  prev.d.form_data={...fd, returnDate:newVisit.slice(0,10), returnDateAuto:true};
+  // next visit more than a month later: return date is 1 month after the previous visit
+  const pv=new Date(prev.v+'T00:00:00'); const cap=new Date(pv); cap.setMonth(cap.getMonth()+1);
+  if(cap.getDate()!==pv.getDate()) cap.setDate(0);
+  const capStr=`${cap.getFullYear()}-${String(cap.getMonth()+1).padStart(2,'0')}-${String(cap.getDate()).padStart(2,'0')}`;
+  const newRet=newVisit.slice(0,10)>capStr?capStr:newVisit.slice(0,10);
+  if(String(fd.returnDate||'')===newRet) return;
+  prev.d.form_data={...fd, returnDate:newRet, returnDateAuto:true};
   prev.d.updated_at=new Date().toISOString();
   initSupa();
   if(supa&&currentUser){
     const {error}=await supa.from('form_drafts').update({form_data:prev.d.form_data,updated_at:prev.d.updated_at}).eq('id',prev.d.id);
     if(error){ console.warn(error); return; }
   }
-  try{ AuditLog.log('form.updated',{form_id:prev.d.id,client_name:prev.d.client_name,note:`Return date set to the next visit ${newVisit.slice(0,10)}`,before:{returnDate:before}}); }catch(e){}
+  try{ AuditLog.log('form.updated',{form_id:prev.d.id,client_name:prev.d.client_name,note:`Return date set to ${newRet}`,before:{returnDate:before}}); }catch(e){}
 }
 
 async function submitGenerate14484(clientChangeMode){
