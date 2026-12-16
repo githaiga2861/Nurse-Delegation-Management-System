@@ -3270,6 +3270,7 @@ const DocStore = (() => {
       if(t==='form_drafts'&&document.getElementById('draftsTableBody')) renderDraftsTable(window.formDrafts);
       if(t==='signed_documents'&&document.getElementById('signedCategorised')) renderSignedList();
       if(document.getElementById('docsSearchCount')) _docsUpdateSearchCount();
+      if(t==='form_drafts'&&typeof updateAlertsBadge==='function') updateAlertsBadge();
     }catch(e){}
   }
   async function fetchAll(t){
@@ -6967,6 +6968,17 @@ async function renderAlertsPage() {
       facility: '—', action: () => showPage('patients'), actionLabel: 'View Clients' });
   }
 
+  // 6. No visit in over a month (counted from the last 14-484 visit; no form is created)
+  try{ await DocStore.ensure('form_drafts'); }catch(e){}
+  _overdueVisitClients().forEach(({c,v,days})=>{
+    alerts.push({ level: days > 90 ? 'high' : 'medium', category: 'No Visit in Over a Month',
+      title: `${c.first} ${c.last} — ${days} days since last visit`,
+      detail: `Last nursing visit ${v.toLocaleDateString('en-US')}. No new visit form is made until the RN records a visit.`,
+      facility: c.facilityName || '—',
+      action: () => { showPage('patients'); setTimeout(() => openClientProfile(c.id), 150); },
+      actionLabel: 'View Client', daysOverdue: days });
+  });
+
   const levelOrder = { critical: 0, high: 1, medium: 2, low: 3 };
   alerts.sort((a, b) => (levelOrder[a.level] ?? 9) - (levelOrder[b.level] ?? 9) || (b.daysOverdue || 0) - (a.daysOverdue || 0));
 
@@ -7177,6 +7189,33 @@ function renderArchivePage(filter, typeFilter){
 function filterArchive(q){ renderArchivePage(q, document.querySelector('#page-archive select')?.value||''); }
 function filterArchiveByType(t){ renderArchivePage(document.querySelector('#page-archive input')?.value||'', t); }
 
+// ── DAYS SINCE LAST VISIT ─────────────────────────
+// Latest 14-484 visit per client (the visit date written in the note, else the form date).
+// Used for the "No visit in over a month" alert; nothing is generated automatically.
+function _lastVisitByClient(){
+  const out={};
+  const parse=s=>{ if(!s) return null; let m=String(s).match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return new Date(+m[1],+m[2]-1,+m[3]);
+    m=String(s).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if(m) return new Date(+m[3],+m[1]-1,+m[2]); return null; };
+  (window.formDrafts||[]).forEach(d=>{
+    if(d.form_id!=='form-14484'||!d.client_id) return;
+    const fd=d.form_data||{};
+    const m=String(fd.notes||'').match(/RND (?:visit|travelled|initial visit|follow-up visit|nurse visit)[^0-9]{0,40}?(\d{1,2}\/\d{1,2}\/\d{4})/i);
+    const v=(m&&parse(m[1]))||parse(fd.visitDate);
+    if(!v||v>new Date()) return;
+    const k=String(d.client_id);
+    if(!out[k]||v>out[k]) out[k]=v;
+  });
+  return out;
+}
+function _overdueVisitClients(){
+  const today=waToday(); const last=_lastVisitByClient();
+  return (window.clients||[]).filter(c=>c.status==='Active').map(c=>{
+    const v=last[String(c.id)]; if(!v) return null;
+    const days=Math.floor((today-v)/86400000);
+    return days>30?{c,v,days}:null;
+  }).filter(Boolean).sort((a,b)=>b.days-a.days);
+}
+
 function updateAlertsBadge(){
   const badge = document.getElementById('alertsBadge');
   if(!badge) return;
@@ -7221,6 +7260,10 @@ function updateAlertsBadge(){
 
   // 5. Unassigned active clients — SINGLE aggregated alert (page groups them)
   if((window.clients||[]).some(c=>c.status==='Active'&&!c.caregiverId)) count++;
+
+  // 6. No visit in over a month — one alert per client (loads the saved drafts in the background first)
+  if(!window._pdocDraftsLoaded){ try{ DocStore.sync('form_drafts'); }catch(e){} }
+  else count += _overdueVisitClients().length;
 
   if(count>0){
     badge.textContent = count > 99 ? '99+' : count;
