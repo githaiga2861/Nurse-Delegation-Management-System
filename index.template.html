@@ -8643,6 +8643,38 @@ function getVisitTypesChecked(){
   return checked;
 }
 
+// ── RETURN DATE FROM THE NEXT VISIT ───────────────
+// When a new 14-484 is saved, the same client's previous unsigned 14-484 gets this visit's date as its
+// return date — only if the RN did not enter one (empty), or it was filled automatically (returnDateAuto).
+function _visitDateOf(d){
+  const fd=(d&&d.form_data)||{};
+  const m=String(fd.notes||'').match(/RND (?:visit|travelled|initial visit|follow-up visit|nurse visit)[^0-9]{0,40}?(\d{1,2})\/(\d{1,2})\/(\d{4})/i);
+  if(m) return `${m[3]}-${String(m[1]).padStart(2,'0')}-${String(m[2]).padStart(2,'0')}`;
+  const v=String(fd.visitDate||''); return /^\d{4}-\d{2}-\d{2}/.test(v)?v.slice(0,10):'';
+}
+async function _fillPrevReturnDate(clientId, newId, newVisit){
+  if(!clientId||!/^\d{4}-\d{2}-\d{2}/.test(String(newVisit||''))) return;
+  try{ await DocStore.ensure('form_drafts'); }catch(e){}
+  const signedIds=new Set((window.signedDocs||[]).map(x=>x.draft_id).filter(Boolean));
+  const prev=(window.formDrafts||[])
+    .filter(d=>d.form_id==='form-14484'&&String(d.client_id)===String(clientId)&&d.id!==newId&&!signedIds.has(d.id)&&!/signed/i.test(d.status||''))
+    .map(d=>({d,v:_visitDateOf(d)})).filter(x=>x.v&&x.v<newVisit.slice(0,10))
+    .sort((a,b)=>a.v<b.v?1:-1)[0];
+  if(!prev) return;
+  const fd=prev.d.form_data||{};
+  const auto=!String(fd.returnDate||'').trim()||fd.returnDateAuto===true;
+  if(!auto||String(fd.returnDate||'')===newVisit.slice(0,10)) return;
+  const before=fd.returnDate||'';
+  prev.d.form_data={...fd, returnDate:newVisit.slice(0,10), returnDateAuto:true};
+  prev.d.updated_at=new Date().toISOString();
+  initSupa();
+  if(supa&&currentUser){
+    const {error}=await supa.from('form_drafts').update({form_data:prev.d.form_data,updated_at:prev.d.updated_at}).eq('id',prev.d.id);
+    if(error){ console.warn(error); return; }
+  }
+  try{ AuditLog.log('form.updated',{form_id:prev.d.id,client_name:prev.d.client_name,note:`Return date set to the next visit ${newVisit.slice(0,10)}`,before:{returnDate:before}}); }catch(e){}
+}
+
 async function submitGenerate14484(clientChangeMode){
   const clientId=document.getElementById('nv_client').value;
   if(!clientId){alert('Please select a client.');return;}
@@ -8690,6 +8722,10 @@ async function submitGenerate14484(clientChangeMode){
     returnDate2: hasPg2?document.getElementById('nv_returnDate2').value:'',
     rndName: currentProfile?.full_name||currentUser?.email||'',
   };
+
+  // keep the "filled automatically" mark if the RN left an automatic return date unchanged
+  { const prevD=(window.formDrafts||[]).find(x=>x.id===existingDraftId0);
+    if(prevD&&prevD.form_data&&prevD.form_data.returnDateAuto&&prevD.form_data.returnDate===formData.returnDate) formData.returnDateAuto=true; }
 
   const btn=document.getElementById('nv_submitBtn');
   btn.textContent='Generating…';btn.disabled=true;
@@ -8741,6 +8777,10 @@ async function submitGenerate14484(clientChangeMode){
   }
 
   updateAlertsBadge();
+
+  // The client's previous 14-484: if the RN left its return date empty (or it was filled automatically),
+  // its return date becomes this visit's date.
+  try{ await _fillPrevReturnDate(clientId, draft.id, visitDate); }catch(e){ console.warn('Return date update:', e); }
 
   // Auto-derive / enrich delegation case from nursing visit form
   await upsertCaseFromForm({clientId, caregiverId: cl?.caregiverId||null, formId:'form-14484', formData});
