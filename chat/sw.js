@@ -8,7 +8,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     // Skip the banner if the chat is open and visible on this device
-    if (wins.some((w) => w.visibilityState === 'visible' && new URL(w.url).pathname.startsWith('/chat'))) return;
+    if (wins.some((w) => w.visibilityState === 'visible' && w.url.startsWith(self.registration.scope))) return;
     const prev = await self.registration.getNotifications({ tag: 'chat' });
     const count = prev.reduce((n, p) => n + ((p.data && p.data.count) || 1), 0) + 1;
     if ('setAppBadge' in self.navigator) { try { await self.navigator.setAppBadge(count); } catch (e) {} }
@@ -16,20 +16,20 @@ self.addEventListener('push', (event) => {
       body: count > 1 ? `${d.body || ''}\n(${count} new messages)` : (d.body || 'New message'),
       tag: 'chat',
       renotify: true,
-      icon: '/chat/icon-192.png',
-      badge: '/chat/icon-192.png',
-      data: { url: d.url || '/chat/', count },
+      icon: 'icon-192.png',
+      badge: 'icon-192.png',
+      data: { url: d.url || self.registration.scope, count },
     });
   })());
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || '/chat/';
+  const url = (event.notification.data && event.notification.data.url) || self.registration.scope;
   event.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const w of wins) {
-      if (new URL(w.url).pathname.startsWith('/chat')) { await w.focus(); return; }
+      if (w.url.startsWith(self.registration.scope)) { await w.focus(); return; }
     }
     await self.clients.openWindow(url);
   })());

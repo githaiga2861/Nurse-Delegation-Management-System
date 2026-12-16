@@ -10,9 +10,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GY Messages">
 <meta name="robots" content="noindex, nofollow">
-<link rel="manifest" href="/chat/manifest.json">
-<link rel="icon" href="/chat/icon-192.png">
-<link rel="apple-touch-icon" href="/chat/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <meta http-equiv="Content-Security-Policy" content="
   default-src 'self';
   script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com;
@@ -334,7 +334,7 @@ mark{background:var(--gold-dim);color:var(--gold-light);border-radius:3px;paddin
 <!-- Sign in -->
 <div id="auth" class="center-screen hidden">
   <form class="card" id="authForm" autocomplete="on">
-    <img src="/images/logo.png" alt="" style="width:56px;height:56px;object-fit:contain">
+    <img src="../images/logo.png" alt="" style="width:56px;height:56px;object-fit:contain">
     <h1>Messages</h1>
     <p class="sub">Private chat for Golden Years nurse delegation. Sign in with your system account.</p>
     <div id="authStep1">
@@ -355,7 +355,7 @@ mark{background:var(--gold-dim);color:var(--gold-light);border-radius:3px;paddin
 <!-- Not a member -->
 <div id="denied" class="center-screen hidden">
   <div class="card" style="text-align:center">
-    <img src="/images/logo.png" alt="" style="width:56px;height:56px;object-fit:contain">
+    <img src="../images/logo.png" alt="" style="width:56px;height:56px;object-fit:contain">
     <h1>No access</h1>
     <p class="sub" id="deniedMsg">This account isn't part of Messages.</p>
     <button class="btn btn-ghost" onclick="signOut()">Sign out</button>
@@ -366,7 +366,7 @@ mark{background:var(--gold-dim);color:var(--gold-light);border-radius:3px;paddin
 <div id="app" class="hidden">
   <aside class="side" id="side">
     <div class="side-logo">
-      <img src="/images/logo.png" alt="">
+      <img src="../images/logo.png" alt="">
       <b>Golden Years <span>Messages</span></b>
     </div>
     <div class="side-sec">
@@ -390,7 +390,7 @@ mark{background:var(--gold-dim);color:var(--gold-light);border-radius:3px;paddin
         <svg viewBox="0 0 16 16" fill="none"><path d="M8 2a5 5 0 0 1 5 5v3l1.5 1.5H1.5L3 10V7a5 5 0 0 1 5-5zM6.5 14a1.5 1.5 0 0 0 3 0" stroke="currentColor" stroke-width="1.5"/></svg>
         Notifications & Settings
       </button>
-      <a class="nav-item" href="/" target="_blank" rel="noopener">
+      <a class="nav-item" href="../" target="_blank" rel="noopener">
         <svg viewBox="0 0 16 16" fill="none"><rect x="1" y="1" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.5"/></svg>
         Nurse Delegation System
       </a>
@@ -580,7 +580,7 @@ const S = {
 async function loadConfig() {
   const okVal = (v) => v && !/^__SUPA_/.test(v);
   try {
-    const r = await fetch('/', { cache: 'no-store', credentials: 'same-origin' });
+    const r = await fetch('../', { cache: 'no-store', credentials: 'same-origin' });
     const html = await r.text();
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const url = doc.querySelector('meta[name="x-supa-url"]')?.content?.trim();
@@ -594,7 +594,7 @@ async function loadConfig() {
 function show(id) { ['boot', 'auth', 'denied', 'app'].forEach(x => $(x).classList.toggle('hidden', x !== id)); }
 
 async function boot() {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/chat/sw.js', { scope: '/chat/' }).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});
   const cfg = await loadConfig();
   if (!cfg || !window.supabase) { show('denied'); $('deniedMsg').textContent = 'Could not connect. Check your internet connection and reload.'; return; }
   S.url = cfg.url; S.key = cfg.key;
@@ -1611,13 +1611,13 @@ const Push = {
   },
   async key() {
     if (this._k) return this._k;
-    const r = await fetch('/api/push', { cache: 'no-store' });
+    const r = await fetch('../api/push', { cache: 'no-store' });
     const j = await r.json().catch(() => ({}));
     if (!j.publicKey) throw new Error('Server push keys are not set up yet');
     return (this._k = j.publicKey);
   },
   async subscribe() {
-    const reg = await navigator.serviceWorker.register('/chat/sw.js', { scope: '/chat/' });
+    const reg = await navigator.serviceWorker.register('sw.js', { scope: './' });
     await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
     const pk = await this.key();
@@ -1634,14 +1634,14 @@ const Push = {
     return sub;
   },
   async unsubscribeThisDevice() {
-    const reg = await navigator.serviceWorker?.getRegistration('/chat/');
+    const reg = await navigator.serviceWorker?.getRegistration('./');
     const sub = await reg?.pushManager.getSubscription();
     if (sub) { await S.supa.from('rn_chat_push_subs').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
   },
   async notify(messageId) {
     try {
       const { data } = await S.supa.auth.getSession();
-      await fetch('/api/push', {
+      await fetch('../api/push', {
         method: 'POST', keepalive: true,
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + data.session.access_token },
         body: JSON.stringify({ message_id: messageId, supa_url: S.url, supa_key: S.key }),
@@ -1777,7 +1777,7 @@ boot().catch((e) => { show('denied'); $('deniedMsg').textContent = 'Something we
     document.body.appendChild(d);
   }
   function check(){
-    fetch('/api/version',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+    fetch('../api/version',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
       if(!j||!j.v) return;
       if(base===null){ base=j.v; return; }
       if(j.v!==base) show();

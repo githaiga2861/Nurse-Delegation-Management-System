@@ -728,7 +728,7 @@ if('serviceWorker' in navigator){
       display:'standalone',
       background_color:'#080a0f',
       theme_color:'#080a0f',
-      icons:[{src:window.location.origin+'/icon1.png',sizes:'512x512',type:'image/png',purpose:'any maskable'},{src:window.location.origin+'/images/logo.png',sizes:'1024x1024',type:'image/png'}]
+      icons:[{src:new URL('icon1.png',location.href).href,sizes:'512x512',type:'image/png',purpose:'any maskable'},{src:new URL('images/logo.png',location.href).href,sizes:'1024x1024',type:'image/png'}]
     };
     const blob=new Blob([JSON.stringify(manifestData)],{type:'application/json'});
     const url=URL.createObjectURL(blob);
@@ -3237,7 +3237,104 @@ function invalidateFacilityCache(){ Cache.invalidate(`facilities:`); }
 function invalidateCaregiverCache(){ Cache.invalidate(`caregivers:`); }
 function invalidateClientCache(){ Cache.invalidate(`clients:`); }
 function invalidateCaseCache(){ Cache.invalidate(`cases:`); }
-function invalidateAllCache(){ Cache.clear(); }
+function invalidateAllCache(){ Cache.clear(); try{ DocStore.clear(); }catch(e){} }
+
+// ── 3b. DOCUMENT STORE (drafts + signed documents) ─────────────
+// Keeps form_drafts and signed_documents in memory and in IndexedDB on this device,
+// so pages and searches never wait on the database. Opening a page shows the saved
+// copy at once; a background check then pulls only rows that changed (sync_at, set by a
+// database trigger on every insert/update)
+// and drops rows deleted elsewhere. A full reload happens at most every 6 hours.
+// Cleared on sign-out.
+const DocStore = (() => {
+  const DBN='gy_doc_cache', ST='rows', FULL_MS=6*3600e3, FRESH_MS=60e3;
+  const meta={}, inflight={}, srv=new WeakSet();
+  const T={form_drafts:'formDrafts', signed_documents:'signedDocs'};
+  const uid=()=>currentUser&&currentUser.id;
+  const key=t=>t+':'+uid();
+  const arr=t=>Array.isArray(window[T[t]])?window[T[t]]:[];
+  function idb(){ return new Promise((res,rej)=>{ try{ const r=indexedDB.open(DBN,1); r.onupgradeneeded=()=>r.result.createObjectStore(ST); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }catch(e){ rej(e); } }); }
+  async function idbGet(k){ try{ const db=await idb(); return await new Promise(res=>{ const q=db.transaction(ST).objectStore(ST).get(k); q.onsuccess=()=>{ res(q.result||null); db.close(); }; q.onerror=()=>{ res(null); db.close(); }; }); }catch(e){ return null; } }
+  async function idbPut(k,v){ try{ const db=await idb(); const tx=db.transaction(ST,'readwrite'); tx.objectStore(ST).put(v,k); tx.oncomplete=tx.onerror=tx.onabort=()=>db.close(); }catch(e){} }
+  // Rows created on this device and not yet seen from the server are kept.
+  function setRows(t,rows){
+    const ids=new Set(rows.map(r=>r.id));
+    const local=arr(t).filter(r=>r&&!r._deleted&&!srv.has(r)&&!ids.has(r.id));
+    const out=local.concat(rows);
+    out.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+    window[T[t]]=out;
+    if(t==='form_drafts') window._pdocDraftsLoaded=true; else window._pdocSignedLoaded=true;
+  }
+  function changed(t){
+    try{
+      if(t==='form_drafts'&&document.getElementById('draftsTableBody')) renderDraftsTable(window.formDrafts);
+      if(t==='signed_documents'&&document.getElementById('signedCategorised')) renderSignedList();
+      if(document.getElementById('docsSearchCount')) _docsUpdateSearchCount();
+    }catch(e){}
+  }
+  async function fetchAll(t){
+    const {data,error}=await supa.from(t).select('*').eq('user_id',uid()).order('created_at',{ascending:false});
+    if(error) throw error; return data||[];
+  }
+  // First use on this device session: show the saved copy from IndexedDB, if any.
+  function loadCache(t){
+    let m=meta[t];
+    if(m&&m.uid!==uid()){ delete meta[t]; m=null; }
+    if(!m) m=meta[t]={checked:0,full:0,cached:false,uid:uid(),ready:null};
+    if(!m.ready) m.ready=(async()=>{
+      const c=await idbGet(key(t));
+      if(c&&Array.isArray(c.rows)&&meta[t]===m){ c.rows.forEach(r=>srv.add(r)); setRows(t,c.rows); m.full=c.full||0; m.cached=true; changed(t); }
+    })();
+    return m.ready.then(()=>m);
+  }
+  function sync(t,force){
+    initSupa();
+    if(!supa||!currentUser) return Promise.resolve();
+    if(inflight[t]) return inflight[t];
+    return inflight[t]=(async()=>{
+      await 0; // let inflight[t] be set before any early return clears it
+      try{
+        const m=await loadCache(t);
+        const now=Date.now();
+        if(!force&&m.checked&&now-m.checked<FRESH_MS) return;
+        let rows=null;
+        if(!force&&m.full&&now-m.full<FULL_MS){
+          const idx=await supa.from(t).select('id,sync_at').eq('user_id',uid());
+          if(!idx.error){
+            const live=new Map((idx.data||[]).map(x=>[x.id,x]));
+            const cur=arr(t).filter(r=>srv.has(r));
+            const curIds=new Set(cur.map(r=>r.id));
+            const need=[...live.values()].filter(x=>{ const r=cur.find(y=>y.id===x.id); return !r||String(r.sync_at||'')!==String(x.sync_at||''); }).map(x=>x.id);
+            const gone=cur.some(r=>!live.has(r.id));
+            if(!need.length&&!gone){ m.checked=now; return; }
+            let fresh=[];
+            for(let i=0;i<need.length;i+=100){ const r=await supa.from(t).select('*').in('id',need.slice(i,i+100)); if(r.error) throw r.error; fresh=fresh.concat(r.data||[]); }
+            const fm=new Map(fresh.map(r=>[r.id,r]));
+            rows=cur.filter(r=>live.has(r.id)).map(r=>fm.get(r.id)||r).concat(fresh.filter(r=>!curIds.has(r.id)));
+          }
+        }
+        if(!rows){ rows=await fetchAll(t); m.full=now; }
+        rows.forEach(r=>srv.add(r));
+        setRows(t,rows);
+        m.checked=now;
+        idbPut(key(t),{rows,full:m.full});
+        changed(t);
+      }catch(e){ console.warn('DocStore',t,e&&e.message||e); }
+      finally{ inflight[t]=null; }
+    })();
+  }
+  // Wait for data only when there is nothing in memory yet; otherwise refresh in the background.
+  async function ensure(t,force){
+    initSupa();
+    if(!supa||!currentUser) return;
+    const m=await loadCache(t);
+    const p=sync(t,force);
+    if(force||(!m.cached&&!m.checked)) await p;
+  }
+  function clear(){ for(const k in meta) delete meta[k]; try{ indexedDB.deleteDatabase(DBN); }catch(e){} }
+  return { sync, ensure, clear };
+})();
+
 
 // ── 4. REQUEST DEDUPLICATOR ───────────────────────
 // Prevents duplicate in-flight requests to Supabase.
@@ -3403,14 +3500,7 @@ async function _loadAuditEvents(force){
 }
 async function _ensureHistorySources(){
   initSupa(); if(!supa||!currentUser)return;
-  if(!(window.formDrafts&&window.formDrafts.length)){
-    const {data}=await supa.from('form_drafts').select('id,form_id,form_name,client_id,client_name,caregiver_id,caregiver_name,status,created_at,updated_at').eq('user_id',currentUser.id).order('created_at',{ascending:false});
-    if(data)window.formDrafts=data;
-  }
-  if(!(window.signedDocs&&window.signedDocs.length)){
-    const {data}=await supa.from('signed_documents').select('id,form_id,form_name,client_id,client_name,caregiver_id,caregiver_name,status,signed_method,draft_id,created_at').eq('user_id',currentUser.id).order('created_at',{ascending:false});
-    if(data)window.signedDocs=data;
-  }
+  await Promise.all([DocStore.ensure('form_drafts'),DocStore.ensure('signed_documents')]);
 }
 
 const _HIST_EVENT_TITLES={
@@ -6146,8 +6236,8 @@ pageRenderers.messages = () => {
   <p style="font-size:14px;margin:0 0 18px">A private app for you and Jose only: chat, screenshots and bulk document sharing, with notifications. It's a separate app — install it once on each device.</p>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px">
     ${card(isAndroid,'🤖','Android',`<a class="btn btn-primary" href="${APK}" style="display:inline-flex;text-decoration:none;margin-bottom:10px">⬇ Download Android app (APK)</a><ol style="padding-left:18px;margin:0">${step('Open the downloaded <b>gy-messages.apk</b>. If asked, allow installing from this source.')+step('Open <b>GY Messages</b>, sign in, and tap <b>Allow</b> for notifications.')+step('Messages arrive instantly, even when the app is closed.')}</ol>`)}
-    ${card(isIOS,'📱','iPhone / iPad',`<ol style="padding-left:18px;margin:0">${step('Open <a href="/chat/" target="_blank" rel="noopener" style="color:var(--gold)">this link</a> in <b>Safari</b>.')+step('Tap the <b>Share</b> button, then <b>Add to Home Screen</b>.')+step('Open <b>GY Messages</b> from the home screen, sign in, then turn on notifications in its Settings.')}</ol><div style="font-size:12px;color:var(--text3);margin-top:8px">iPhone only delivers notifications to apps opened from the home screen (iOS 16.4 or newer).</div>`)}
-    ${card(!isAndroid&&!isIOS,'💻','Computer',`<a class="btn btn-primary" href="/chat/" target="_blank" rel="noopener" style="display:inline-flex;text-decoration:none;margin-bottom:10px">Open Messages</a><ol style="padding-left:18px;margin:0">${step('In Chrome or Edge, click the <b>Install</b> icon at the right of the address bar.')+step('It opens in its own window. Allow notifications when asked.')+step('Drag and drop files or whole folders straight into the chat.')}</ol>`)}
+    ${card(isIOS,'📱','iPhone / iPad',`<ol style="padding-left:18px;margin:0">${step('Open <a href="chat/" target="_blank" rel="noopener" style="color:var(--gold)">this link</a> in <b>Safari</b>.')+step('Tap the <b>Share</b> button, then <b>Add to Home Screen</b>.')+step('Open <b>GY Messages</b> from the home screen, sign in, then turn on notifications in its Settings.')}</ol><div style="font-size:12px;color:var(--text3);margin-top:8px">iPhone only delivers notifications to apps opened from the home screen (iOS 16.4 or newer).</div>`)}
+    ${card(!isAndroid&&!isIOS,'💻','Computer',`<a class="btn btn-primary" href="chat/" target="_blank" rel="noopener" style="display:inline-flex;text-decoration:none;margin-bottom:10px">Open Messages</a><ol style="padding-left:18px;margin:0">${step('In Chrome or Edge, click the <b>Install</b> icon at the right of the address bar.')+step('It opens in its own window. Allow notifications when asked.')+step('Drag and drop files or whole folders straight into the chat.')}</ol>`)}
   </div>
 </div>`;
 };
@@ -9227,16 +9317,7 @@ function buildFacilityProfileHtml(f){
 async function _pdocEnsureLoaded(force){
   initSupa();
   if(!supa||!currentUser) return;
-  if(force||!Array.isArray(window.formDrafts)||!window._pdocDraftsLoaded){
-    const {data}=await supa.from('form_drafts').select('*').eq('user_id',currentUser.id).order('created_at',{ascending:false});
-    window.formDrafts=data||[]; window._pdocDraftsLoaded=true;
-  }
-  if(force||!window._pdocSignedLoaded){
-    const {data}=await supa.from('signed_documents').select('*').eq('user_id',currentUser.id).order('created_at',{ascending:false});
-    const merged=[...(data||[])];
-    (window.signedDocs||[]).forEach(l=>{ if(!l._deleted&&!merged.find(x=>x.id===l.id)) merged.push(l); });
-    window.signedDocs=merged; window._pdocSignedLoaded=true;
-  }
+  await Promise.all([DocStore.ensure('form_drafts',force),DocStore.ensure('signed_documents',force)]);
 }
 function _pdocNorm(s){ return String(s||'').toLowerCase().replace(/\s+/g,' ').trim(); }
 function _pdocMatch(kind,id,doc,fd){
@@ -10746,21 +10827,15 @@ async function deleteSignedDoc(id, draftId){
   updateAlertsBadge();
 }
 
-async function loadSignedList(){
-  initSupa();
-  let data=[];
-  if(supa&&currentUser){
-    const res=await supa.from('signed_documents').select('*').eq('user_id',currentUser.id).order('created_at',{ascending:false});
-    data=res.data||[];
-  }
-  // Merge any in-memory electronic records not yet returned from the DB
-  const merged=[...data];
-  (window.signedDocs||[]).forEach(local=>{
-    if(local._deleted) return;
-    if(!merged.find(x=>x.id===local.id)) merged.push(local);
-  });
-  merged.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
-  window.signedDocs=merged;
+async function loadSignedList(force){
+  if(Array.isArray(window.signedDocs)&&window._pdocSignedLoaded) renderSignedList();
+  await DocStore.ensure('signed_documents',force);
+  renderSignedList();
+}
+
+// Draws the Signed tab from memory only (no database call), so searching is instant.
+function renderSignedList(){
+  const merged=(window.signedDocs||[]).filter(x=>x&&!x._deleted);
 
   // Records with no signed_method are legacy uploads → treat as manual
   const _vis=docsFilter(merged);
@@ -11520,8 +11595,17 @@ function _docsThisMonth(){
 }
 
 // Build one lowercase haystack per record so a single query can hit any field.
+const _docsHayCache=new WeakMap();
 function _docsHaystack(d){
   if(!d) return '';
+  const sig=[d.updated_at,d.status,d.client_name,d.caregiver_name,d.form_name,d.file_name].join('|');
+  const hit=_docsHayCache.get(d);
+  if(hit&&hit.sig===sig) return hit.hay;
+  const hay=_docsHaystackBuild(d);
+  _docsHayCache.set(d,{sig,hay});
+  return hay;
+}
+function _docsHaystackBuild(d){
   const dt=d.created_at||d.updated_at||'';
   let dateForms='';
   if(dt){
@@ -11553,13 +11637,17 @@ function _docsMatch(d){
 
 function docsFilter(list){ return (list||[]).filter(_docsMatch); }
 
+// Searches memory only, and waits until typing pauses so each keystroke stays smooth.
 function docsSearch(v){
   window._docsQuery=v||'';
   const clr=document.getElementById('docsSearchClear');
   if(clr) clr.style.display=window._docsQuery?'block':'none';
-  renderDraftsTable(window.formDrafts||[]);
-  if(document.getElementById('signedCategorised')) loadSignedList();
-  _docsUpdateSearchCount();
+  clearTimeout(window._docsSearchT);
+  window._docsSearchT=setTimeout(()=>{
+    renderDraftsTable(window.formDrafts||[]);
+    if(document.getElementById('signedCategorised')) renderSignedList();
+    _docsUpdateSearchCount();
+  },180);
 }
 
 function docsSearchSet(v){
@@ -11727,12 +11815,10 @@ function goUploadSigned(draftId){
   }, 150);
 }
 
-async function loadDraftsList(){
-  initSupa();
-  if(!supa||!currentUser)return;
-  const {data}=await supa.from('form_drafts').select('*').eq('user_id',currentUser.id).order('created_at',{ascending:false});
-  window.formDrafts=data||[];
-  renderDraftsTable(window.formDrafts);
+async function loadDraftsList(force){
+  if(Array.isArray(window.formDrafts)&&window._pdocDraftsLoaded) renderDraftsTable(window.formDrafts);
+  await DocStore.ensure('form_drafts',force);
+  renderDraftsTable(window.formDrafts||[]);
 }
 
 function renderDraftsTable(list){
@@ -11778,7 +11864,7 @@ function renderDraftsTable(list){
     }
     // Refresh the Signed Documents tab if it is currently visible
     const signedWrap=document.getElementById('signedCategorised');
-    if(signedWrap) loadSignedList();
+    if(signedWrap) renderSignedList();
   });
 
   const tbody=document.getElementById('draftsTableBody');if(!tbody)return;
@@ -16505,7 +16591,7 @@ function injectSignatures(html,draft){
     document.body.appendChild(d);
   }
   function check(){
-    fetch('/api/version',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+    fetch('api/version',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
       if(!j||!j.v) return;
       if(base===null){ base=j.v; return; }
       if(j.v!==base) show();

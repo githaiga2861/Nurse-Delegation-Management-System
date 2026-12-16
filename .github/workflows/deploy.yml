@@ -75,6 +75,7 @@ jobs:
           fi
 
           cp index.template.html index.html
+          touch .nojekyll
 
           sed -i "s|__SUPA_URL__|${{ secrets.SUPA_URL }}|g" index.html
           sed -i "s|__SUPA_KEY__|${{ secrets.SUPA_KEY }}|g" index.html
