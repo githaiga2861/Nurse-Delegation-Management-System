@@ -710,13 +710,38 @@ table tr:hover td{background:rgba(255,255,255,.035)}
   style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
   font-src https://fonts.gstatic.com;
   img-src 'self' data: https://chart.googleapis.com;
-  connect-src 'self' https://*.supabase.co https://*.supabase.io https://ipwho.is https://ipwhois.app http://ip-api.com https://freeipapi.com https://api.ipify.org https://cdn.jsdelivr.net;
+  connect-src 'self' https://nurse-delegation-management-system.vercel.app https://*.supabase.co https://*.supabase.io https://ipwho.is https://ipwhois.app http://ip-api.com https://freeipapi.com https://api.ipify.org https://cdn.jsdelivr.net;
   frame-ancestors 'none';
 ">
 
+<script>
+// GitHub Pages copy: the vercel.app address is the default. If it can be reached from this
+// network, go there; if not (some networks block *.vercel.app), stay on this copy.
+(function(){
+  if(!/github\.io$/.test(location.hostname)) return;
+  var MAIN='https://nurse-delegation-management-system.vercel.app';
+  var q=new URLSearchParams(location.search);
+  if(q.get('from')==='vercel'){
+    try{ sessionStorage.setItem('gy_stay_mirror','1'); }catch(e){}
+    q.delete('from'); try{ history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash); }catch(e){}
+    return;
+  }
+  try{ if(sessionStorage.getItem('gy_stay_mirror')) return; }catch(e){}
+  var base='/Nurse-Delegation-Management-System';
+  var rest=location.pathname.indexOf(base)===0?(location.pathname.slice(base.length)||'/'):'/';
+  var ctl=new AbortController(); var t=setTimeout(function(){ctl.abort();},3000);
+  fetch(MAIN+'/api/version?ping='+Date.now(),{mode:'no-cors',cache:'no-store',signal:ctl.signal})
+    .then(function(){ clearTimeout(t); location.replace(MAIN+rest+location.search+location.hash); })
+    .catch(function(){ try{ sessionStorage.setItem('gy_stay_mirror','1'); }catch(e){} });
+})();
+</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 // Inline minimal manifest to prevent 404 when running from GitHub Pages root
+if('serviceWorker' in navigator&&/vercel\.app$/.test(location.hostname)){
+  // opens the GitHub copy when this network cannot reach vercel.app (see sw.js)
+  try{ navigator.serviceWorker.register('sw.js',{scope:'./'}).catch(function(){}); }catch(e){}
+}
 if('serviceWorker' in navigator){
   // Suppress manifest 404 by injecting it dynamically if page is on GitHub Pages
   const isGHPages=location.hostname.includes('github.io');
